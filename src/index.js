@@ -6,6 +6,122 @@ const { SagaOrchestrator } = require("../lib/saga");
 const { MerkleTree, sha256 } = require("../lib/merkle");
 const { NanoRegex } = require("../lib/regex");
 
+const DASHBOARD_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NanoCore Unified Runtime</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --accent: #38bdf8; --ok: #10b981; --bad: #ef4444; --text: #f8fafc; --muted: #94a3b8; }
+    * { box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; max-width: 960px; margin-inline: auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+    h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .card { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; color: var(--ok); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    input, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #334155; background: #020617; color: var(--text); font-size: 0.85rem; }
+    input { flex: 1; min-width: 150px; }
+    button { background: var(--accent); color: #082f49; font-weight: 700; border: none; cursor: pointer; }
+    button.sec { background: #334155; color: var(--text); }
+    pre { margin: 10px 0 0; background: #020617; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.78rem; color: #e2e8f0; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NanoCore Unified Runtime</h1>
+    <span style="font-size:0.8rem;color:var(--muted);">7 Zero-Dep Modules Wired</span>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">FSM State (nano-state)</div><div class="val" id="fsmState">IDLE</div></div>
+    <div class="card"><div class="label">Worker Pool (nano-pool)</div><div class="val" id="poolStats">0 / 4</div></div>
+    <div class="card"><div class="label">Merkle Audit Leaves</div><div class="val" id="auditCount">0</div></div>
+    <div class="card"><div class="label">Merkle Root (nano-merkle)</div><div class="val" id="merkleRoot" style="font-size:0.85rem;">none</div></div>
+  </div>
+
+  <div class="card">
+    <div class="label">1. Mint Bearer JWT (nano-jwt)</div>
+    <div class="row">
+      <input id="userInput" value="gologer" placeholder="Username" />
+      <button onclick="mintToken()">Issue JWT</button>
+    </div>
+    <pre id="tokenOut">Click "Issue JWT" to sign an HMAC-SHA256 token...</pre>
+  </div>
+
+  <div class="card">
+    <div class="label">2. Execute Validated Saga Transaction (nano-regex + nano-saga + nano-pool)</div>
+    <div class="row">
+      <input id="txRef" value="TX2026" placeholder="Ref (e.g. TX2026)" />
+      <input id="txAmt" type="number" value="1500" placeholder="Amount (KES)" />
+      <button onclick="runTx()">Execute Transaction</button>
+    </div>
+    <pre id="txOut">Awaiting transaction...</pre>
+  </div>
+
+  <div class="card">
+    <div class="label">3. Verify Merkle Audit Proof (nano-merkle)</div>
+    <div class="row">
+      <input id="proofIdx" type="number" value="0" min="0" placeholder="Leaf Index" />
+      <button class="sec" onclick="fetchProof()">Get Inclusion Proof</button>
+    </div>
+    <pre id="proofOut">Execute a transaction first to inspect its cryptographic proof...</pre>
+  </div>
+
+  <script>
+    let currentToken = "";
+
+    async function refreshHealth() {
+      const h = await fetch("/health").then(r => r.json());
+      document.getElementById("fsmState").textContent = h.state || "IDLE";
+      document.getElementById("poolStats").textContent = JSON.stringify(h.pool);
+      document.getElementById("auditCount").textContent = h.auditCount;
+      document.getElementById("merkleRoot").textContent = h.merkleRoot ? h.merkleRoot.slice(0, 18) + "..." : "none";
+    }
+
+    async function mintToken() {
+      const user = document.getElementById("userInput").value.trim() || "developer";
+      const res = await fetch("/auth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user })
+      }).then(r => r.json());
+      currentToken = res.token;
+      document.getElementById("tokenOut").textContent = currentToken;
+    }
+
+    async function runTx() {
+      const ref = document.getElementById("txRef").value.trim();
+      const amount = Number(document.getElementById("txAmt").value);
+      const res = await fetch("/tx/execute", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(currentToken ? { Authorization: "Bearer " + currentToken } : {})
+        },
+        body: JSON.stringify({ ref, amount })
+      });
+      const data = await res.json();
+      document.getElementById("txOut").textContent = JSON.stringify({ httpStatus: res.status, ...data }, null, 2);
+      if (data.audit) document.getElementById("proofIdx").value = data.audit.index;
+      refreshHealth();
+    }
+
+    async function fetchProof() {
+      const idx = Number(document.getElementById("proofIdx").value);
+      const res = await fetch("/audit/proof?index=" + idx);
+      const data = await res.json();
+      document.getElementById("proofOut").textContent = JSON.stringify(data, null, 2);
+    }
+
+    refreshHealth();
+  </script>
+</body>
+</html>`;
+
 class NanoCoreRuntime {
   constructor(options = {}) {
     this.secret = options.secret || "nano-core-secret-key";
@@ -95,6 +211,12 @@ class NanoCoreRuntime {
   }
 
   _registerCoreRoutes() {
+    this.server.route("GET", "/", () => ({
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+      body: DASHBOARD_HTML
+    }));
+
     this.server.route("GET", "/health", () => ({
       status: 200,
       body: {
