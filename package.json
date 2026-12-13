@@ -1,0 +1,14 @@
+{
+  "name": "nano-core",
+  "version": "1.0.0",
+  "description": "Unified zero-dependency Node.js runtime wiring nano-http, nano-jwt, nano-state, nano-pool, nano-saga, nano-merkle & nano-regex",
+  "main": "src/index.js",
+  "bin": {
+    "nano-core": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
