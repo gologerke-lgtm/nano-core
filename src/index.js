@@ -77,7 +77,7 @@ const DASHBOARD_HTML = `<!DOCTYPE html>
     async function refreshHealth() {
       const h = await fetch("/health").then(r => r.json());
       document.getElementById("fsmState").textContent = h.state || "IDLE";
-      document.getElementById("poolStats").textContent = `${h.pool.inUse} / ${h.pool.max} active`;
+      document.getElementById("poolStats").textContent = h.pool.inUse + " / " + h.pool.max + " active";
       document.getElementById("auditCount").textContent = h.auditCount;
       document.getElementById("merkleRoot").textContent = h.merkleRoot ? h.merkleRoot.slice(0, 18) + "..." : "none";
     }
